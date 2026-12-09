@@ -236,3 +236,29 @@ Verified with cookies + POT, no proxy:
 Cutover note: prod `yt-audio-bot` is `inactive` (step 2), a1 polls with the
 same token — Telegram delivers updates to exactly one consumer, and a1 is
 already receiving them. The migration is effectively LIVE on a1.
+
+## Step 9 — old prod excluded from autostart; a1 reboot-tested ✅ 2026-12-09
+
+Old prod (`romania`): `systemctl disable yt-audio-bot`
+(`enabled → disabled`, wants-symlink removed, service `inactive`).
+Pre-alpine backups (`bot.db`/`cookies.txt` `.pre-alpine-2026-12-09_1035`)
+left in place on the old host.
+
+Pre-reboot catch on a1: `crond` was running but NOT in any runlevel.
+Fixed: `rc-update add crond default`.
+`ntpd` intentionally left manual (clock already synced by the hypervisor).
+
+Reboot test result (uptime reset `1:40 → 0 min`, then verified at +1 min):
+
+```text
+bgutil-pot-provider: started
+yt-audio-bot:        started (DB init, scheduler, Application started, polling)
+crond:               started
+swap:                /swapfile 1024 MB active (fstab + boot-runlevel swap svc)
+getMe → ok:true (YTAudioBook_bot)
+post-reboot yt-dlp+POT E2E → dur 213 ✅
+mem: 167 MB used / 263 MB avail
+```
+
+Both bot services autostart via `default` runlevel; swap via `boot`;
+cron via `default`. From here a1 is the sole production host.
