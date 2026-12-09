@@ -10,7 +10,7 @@ A Telegram bot that converts YouTube videos to ultra-compressed Opus audio (12 k
 - 🔹 **Auto-split:** files larger than 36 MB are split into numbered parts (`part 1 of 4`, etc.), each next part repeats the last 5 seconds of the previous one
 - 🔹 **Low CPU impact:** `nice -n 19` + `ionice -c 3` + single thread — minimal server load
 - 🔹 **Progress indicator:** shows download speed + encoding progress with ETA
-- 🔹 **Queue system:** max 5 waiting users — anti-DDoS protection
+- 🔹 **Queue system:** max 10 waiting requests — anti-DDoS protection (VIP users may stack up to 3 links)
 - 🔹 **Concurrent updates:** /cancel and new links work while processing
 - 🔹 **Disk guard:** checks free space before each download
 - 🔹 **Async architecture:** all blocking I/O in executors, non-blocking ffmpeg
@@ -162,10 +162,10 @@ All blocking I/O runs in thread pool executors or uses async subprocess:
 This ensures `/cancel`, queue, and messages from other users are processed instantly during conversion.
 
 ### Queue & Anti-DDoS
-- Max **5 queued** requests — additional users get "Queue full, try later"
-- **VIP users** (`YT_AUDIO_VIP_USERS`): always enter queue, kick the last regular user if full
-- Same user sending multiple links while queued: "Wait your turn"
-- `/cancel` removes from queue or kills active process
+- Max **10 queued** requests (`YT_AUDIO_MAX_QUEUE_SIZE`) — additional users get "Queue full, try later"
+- **VIP users** (`YT_AUDIO_VIP_USERS`): always enter queue (kick the last *regular* user if full), stack up to 3 queued links each (`YT_AUDIO_MAX_QUEUE_PER_VIP`)
+- Regular users: 1 queued link max ("Wait your turn" on the second); VIP: numbered queue confirmations
+- `/cancel` removes all your queued links (count reported) or kills the active process
 - After completion, next queue item starts automatically
 
 ### Disk Space Guard

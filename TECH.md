@@ -26,14 +26,14 @@ Telegram API ← Polling → Application (concurrent_updates=True)
 ### 2. Async ffmpeg (non-blocking subprocess)
 `asyncio.create_subprocess_exec()` instead of `subprocess.Popen()`. The synchronous `proc.wait(timeout=5)` blocked the event loop for 5 seconds every iteration — during which no other updates could be processed. Async subprocess releases the loop between checks.
 
-### 3. Queue System (max 5)
+### 3. Queue System (max 10, VIP stacking)
 When a user sends a link while another download is active:
-- The request is added to `_queue` (max 5 items, anti-DDoS)
+- The request is added to `_queue` (max 10 items via `YT_AUDIO_MAX_QUEUE_SIZE`, anti-DDoS)
 - User gets "Бот занят. Вы в очереди — ожидайте"
 - When processing finishes, `_process_next_in_queue()` dequeues the next
-- If queue is full (≥5): "Очередь переполнена. Попробуй позже."
-- `/cancel` removes user from queue or kills active process
-- Users in queue sending another link: "Дождитесь своей очереди"
+- If queue is full (≥10): "Очередь переполнена. Попробуй позже." (VIP: kicks the last *regular* entry; if the queue holds only VIP tasks the sender is rejected)
+- `/cancel` removes ALL queued links of that user (reports the count) or kills the active process
+- Regular users sending another link while active/queued: rejected; VIP users may stack up to `YT_AUDIO_MAX_QUEUE_PER_VIP` (default 3) links with numbered confirmations
 
 ### 4. Stage Tracking
 `_active_downloads[user_id]["stage"]` tracks the current phase:
@@ -104,8 +104,8 @@ The bot uses **CLI `yt-dlp`** (not the Python API) because the Python API can mi
 | `SPLIT_OVERLAP_SEC` | 5 | Overlap in seconds between consecutive parts (`YT_AUDIO_SPLIT_OVERLAP_SEC`) |
 | `CLEANUP_AGE` | 3600 (1h) | Max file age before cleanup |
 | `LOG_DIR` | `/var/log/yt-audio-bot` | Log directory |
-| `LOG_MAX_SIZE` | 1 MB | Rotating log file size |
-| `LOG_BACKUP_COUNT` | 3 | Number of old log files |
+| `YT_AUDIO_LOG_MAX_MB` | 10 | Rotating log file size, MB |
+| `YT_AUDIO_LOG_BACKUP_COUNT` | 5 | Number of old log files (~50 MB total) |
 | `YT_AUDIO_ADMIN_ID` | — | Telegram user ID of bot admin. Admin is **always** treated as VIP |
 | `YT_AUDIO_VIP_USERS` | — | Comma-separated user IDs with queue priority |
 | `YT_AUDIO_COOKIES` | `/opt/yt-audio-bot/cookies.txt` | Path to YouTube cookies file |

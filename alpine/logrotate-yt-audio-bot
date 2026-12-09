@@ -1,0 +1,15 @@
+# logrotate guard for the bot logs (second layer of defense).
+# Primary rotation is inside bot.py (RotatingFileHandler: 10 MB x 5 = ~50 MB).
+# This file caps the total at 100 MB in case the in-app rotation ever fails
+# (e.g. kill -9 between rollovers). Install: /etc/logrotate.d/yt-audio-bot
+/var/log/yt-audio-bot/bot.log {
+    size 20M
+    rotate 5
+    maxsize 20M
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+    # 5 x 20M raw ≈ 100M worst case uncompressed; compressed reality ~10M
+}

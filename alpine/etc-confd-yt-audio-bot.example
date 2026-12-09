@@ -17,6 +17,8 @@ YT_AUDIO_COOKIES="/opt/yt-audio-bot/cookies.txt"
 YT_AUDIO_DB="/opt/yt-audio-bot/bot.db"
 YT_AUDIO_DOWNLOAD_DIR="/var/tmp/yt-audio-downloads"
 YT_AUDIO_LOG_DIR="/var/log/yt-audio-bot"
+YT_AUDIO_LOG_MAX_MB="10"
+YT_AUDIO_LOG_BACKUP_COUNT="5"
 YTDLP_PATH="/opt/yt-audio-bot/venv/bin/yt-dlp"
 
 # --- YouTube strategy (no proxy: direct egress over LAN) ---

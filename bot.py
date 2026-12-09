@@ -64,7 +64,9 @@ DURATION_VERIFY_TOL_SEC = 10.0
 # Upload retries for transient Telegram 5xx/network errors (Gateway Timeout etc.)
 SEND_ATTEMPTS = 5
 SEND_RETRY_DELAYS = (5, 15, 45, 120)  # seconds between attempts
-MAX_QUEUE_SIZE = 5  # max waiting users (anti-DDoS)
+MAX_QUEUE_SIZE = int(os.environ.get("YT_AUDIO_MAX_QUEUE_SIZE", "10"))  # max waiting items (anti-DDoS)
+MAX_QUEUE_PER_USER = int(os.environ.get("YT_AUDIO_MAX_QUEUE_PER_USER", "1"))  # regular users: 1 queued link
+MAX_QUEUE_PER_VIP = int(os.environ.get("YT_AUDIO_MAX_QUEUE_PER_VIP", "3"))  # VIP users: up to N queued links
 ADMIN_ID = int(os.environ.get("YT_AUDIO_ADMIN_ID", "0") or "0")  # bot admin (privileged user)
 COOKIES_REMIND_DAYS = int(os.environ.get("YT_AUDIO_COOKIES_REMIND_DAYS", "14"))  # remind to refresh cookies after N days
 VIP_USERS = set(filter(None, os.environ.get("YT_AUDIO_VIP_USERS", "").split(",")))
@@ -103,8 +105,8 @@ YTDLP_ROUND_DELAY = int(os.environ.get("YT_AUDIO_ROUND_DELAY", "10"))
 YT_PROXY = os.environ.get("YT_AUDIO_PROXY", "").strip()
 YT_PROXIES = [p.strip() for p in os.environ.get("YT_AUDIO_PROXIES", "").split(",") if p.strip()]
 LOG_DIR = os.environ.get("YT_AUDIO_LOG_DIR", "/var/log/yt-audio-bot")
-LOG_MAX_SIZE = 1 * 1024 * 1024  # 1 MB per file
-LOG_BACKUP_COUNT = 3  # 3 files max = ~3 MB total
+LOG_MAX_SIZE = int(float(os.environ.get("YT_AUDIO_LOG_MAX_MB", "10")) * 1024 * 1024)  # 10 MB per file
+LOG_BACKUP_COUNT = int(os.environ.get("YT_AUDIO_LOG_BACKUP_COUNT", "5"))  # 5 files max = ~50 MB total
 
 # yt-dlp JS runtime path (deno)
 os.environ["PATH"] = os.environ.get("PATH", "") + ":/root/.deno/bin"
@@ -927,16 +929,21 @@ async def cmd_cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
     global _active_downloads, _active_urls, _queue
 
-    # Check if user is in queue
-    for i, item in enumerate(_queue):
-        if item["user_id"] == user_id:
-            del _queue[i]
-            await update.message.reply_text(
-                "✅ Вы удалены из очереди.",
-                reply_to_message_id=update.message.message_id
-            )
-            logger.info(f"User {user_id} removed from queue")
-            return
+    # Check if user is in queue (VIP users may hold several queued links)
+    queued_before = len(_queue)
+    _queue = [item for item in _queue if item["user_id"] != user_id]
+    removed = queued_before - len(_queue)
+    if removed:
+        if removed > 1:
+            text = f"✅ Удалено {removed} твоих ссылок из очереди."
+        else:
+            text = "✅ Вы удалены из очереди."
+        await update.message.reply_text(
+            text,
+            reply_to_message_id=update.message.message_id
+        )
+        logger.info(f"User {user_id} removed {removed} item(s) from queue")
+        return
 
     if user_id not in _active_downloads:
         await update.message.reply_text(
@@ -1055,12 +1062,23 @@ _live_handlers: set = set()  # user_ids with a handle_message task currently run
 
 
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Entry point: serialize per-user handling so two updates can never start duplicate pipelines."""
+    """Entry point: serialize per-user handling so two updates can never start duplicate pipelines.
+
+    VIP users bypass the duplicate guard: they may stack links while one is
+    active, and _handle_message() serializes them via _active_downloads/_queue.
+    This is race-free because the _active_downloads marker is set synchronously
+    (no await between the check and the marker), so a second concurrent entry
+    always observes the first one.
+    """
     try:
         user_id = update.effective_user.id
     except Exception:
         return await _handle_message(update, context)
+    if str(user_id) in VIP_USERS:
+        logger.info(f"VIP {user_id} bypasses live-handler guard")
+        return await _handle_message(update, context)
     if user_id in _live_handlers:
+        logger.info(f"Duplicate update rejected by live-handler guard: user={user_id}")
         await update.message.reply_text(
             "⏳ Уже обрабатываю ссылку. Дождись завершения или отправь /cancel.",
             reply_to_message_id=update.message.message_id
@@ -1105,38 +1123,81 @@ async def _handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     global _active_downloads, _active_urls, _queue
 
-    # Check concurrent: same user already active
-    if user_id in _active_downloads:
-        await update.message.reply_text(
-            "⏳ Уже обрабатываю ссылку. Дождись завершения или отправь /cancel.",
-            reply_to_message_id=update.message.message_id
-        )
-        return
+    is_vip = str(user_id) in VIP_USERS
 
-    # Check concurrent: same user in queue
-    for item in _queue:
-        if item["user_id"] == user_id:
+    # Check concurrent: same user already active.
+    # VIP users may stack extra links into the queue; regular users get one
+    # active slot and one queued link max.
+    if user_id in _active_downloads:
+        if not is_vip:
             await update.message.reply_text(
-                "⏳ Дождитесь своей очереди.",
+                "⏳ Уже обрабатываю ссылку. Дождись завершения или отправь /cancel.",
+                reply_to_message_id=update.message.message_id
+            )
+            return
+        own_queued = sum(1 for item in _queue if item["user_id"] == user_id)
+        if own_queued >= MAX_QUEUE_PER_VIP:
+            await update.message.reply_text(
+                f"⏳ У тебя уже {own_queued} в очереди (лимит для VIP: {MAX_QUEUE_PER_VIP}). "
+                "Дождись обработки или отправь /cancel.",
+                reply_to_message_id=update.message.message_id
+            )
+            return
+        # VIP with an active task → fall through to the queue branch below,
+        # which announces the queue position.
+        if video_id in _active_urls:
+            await update.message.reply_text(
+                "⏳ Это видео уже обрабатывается. Дождись завершения.",
+                reply_to_message_id=update.message.message_id
+            )
+            return
+    else:
+        # Check concurrent: same user in queue
+        own_queued = sum(1 for item in _queue if item["user_id"] == user_id)
+        if own_queued:
+            if not is_vip:
+                await update.message.reply_text(
+                    "⏳ Дождитесь своей очереди.",
+                    reply_to_message_id=update.message.message_id
+                )
+                return
+            if own_queued >= MAX_QUEUE_PER_VIP:
+                await update.message.reply_text(
+                    f"⏳ У тебя уже {own_queued} в очереди (лимит для VIP: {MAX_QUEUE_PER_VIP}). "
+                    "Дождись обработки или отправь /cancel.",
+                    reply_to_message_id=update.message.message_id
+                )
+                return
+            # VIP without an active task but with queued links → fall through
+            # to the queue branch below (or start immediately if slot is free).
+
+        # Check concurrent: same video already being processed
+        if video_id in _active_urls:
+            await update.message.reply_text(
+                "⏳ Это видео уже обрабатывается. Дождись завершения.",
                 reply_to_message_id=update.message.message_id
             )
             return
 
-    # Check concurrent: same video already being processed
-    if video_id in _active_urls:
-        await update.message.reply_text(
-            "⏳ Это видео уже обрабатывается. Дождись завершения.",
-            reply_to_message_id=update.message.message_id
-        )
-        return
-
-    # If someone else is busy → queue this user (max 5)
+    # If someone else is busy (or a VIP stacks links) → queue this user.
+    # VIP users always enter the queue: kick the last regular user if full.
     if _active_downloads:
-        is_vip = str(user_id) in VIP_USERS
         if len(_queue) >= MAX_QUEUE_SIZE:
             if is_vip:
                 # VIP: kick the last regular user from queue
-                kicked = _queue.pop()
+                kicked_idx = next(
+                    (i for i in range(len(_queue) - 1, -1, -1)
+                     if str(_queue[i]["user_id"]) not in VIP_USERS),
+                    None,
+                )
+                if kicked_idx is None:
+                    await update.message.reply_text(
+                        "⏳ Очередь переполнена VIP-задачами. Попробуй позже.",
+                        reply_to_message_id=update.message.message_id
+                    )
+                    logger.info(f"Queue full of VIP tasks: user={user_id}, video_id={video_id} rejected")
+                    return
+                kicked = _queue.pop(kicked_idx)
                 try:
                     await kicked["status_msg"].edit_text(
                         "⚠️ Ваше место в очереди занял приоритетный пользователь. Попробуйте позже."
@@ -1151,12 +1212,19 @@ async def _handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 )
                 logger.info(f"Queue full: user={user_id}, video_id={video_id} rejected")
                 return
-        busy_user = next(iter(_active_downloads))
-        busy_stage = _active_downloads[busy_user].get("stage", "processing")
-        status_msg = await update.message.reply_text(
-            f"⏳ Бот занят ({busy_stage}). Вы в очереди — ожидайте.",
-            reply_to_message_id=update.message.message_id
-        )
+        if user_id in _active_downloads:
+            position = sum(1 for item in _queue if item["user_id"] == user_id) + 1
+            status_msg = await update.message.reply_text(
+                f"⭐ Принято! Твоя ссылка №{position} в очереди — обработается автоматически.",
+                reply_to_message_id=update.message.message_id
+            )
+        else:
+            busy_user = next(iter(_active_downloads))
+            busy_stage = _active_downloads[busy_user].get("stage", "processing")
+            status_msg = await update.message.reply_text(
+                f"⏳ Бот занят ({busy_stage}). Вы в очереди — ожидайте.",
+                reply_to_message_id=update.message.message_id
+            )
         _queue.append({
             "user_id": user_id,
             "video_id": video_id,
@@ -1165,7 +1233,7 @@ async def _handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "context": context,
             "status_msg": status_msg,
         })
-        logger.info(f"User {user_id} queued (busy: {busy_user}), video_id={video_id}")
+        logger.info(f"User {user_id} queued (vip={is_vip}), video_id={video_id}")
         return
 
     # Free slot — start processing
