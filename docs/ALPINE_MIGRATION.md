@@ -219,3 +219,20 @@ Verified with cookies + POT, no proxy:
 - Pinned a1 to `yt-dlp==2026.08.19`: the 5-client matrix on a1 now matches
   prod 1:1 (android OK, rest storyboard-only, no crashes).
 - Do not bump without re-running the matrix.
+
+## Step 8 — bot live on a1, real-user E2E ✅ verified 2026-12-09
+
+- `getMe` → `ok:true` (token valid, Telegram reachable directly, no proxy)
+- `rc-service yt-audio-bot start` → `started`; `🤖 Bot started!`,
+  scheduler + webhook guard jobs up, `Application started`
+- Live request from a real user arrived seconds after start (polling works):
+  2:46:22 video → extract (2 client rounds retried, then OK) →
+  download 346 MB → ffmpeg convert in ~2 min → single part (<36 MB) →
+  `Cache saved: parts=1` → `Completed OK` → temp files removed
+- Memory during/after: ~87 MB used, swap untouched
+- Both services `started`; both in `default` runlevel (autostart on boot);
+  swap persists via fstab (`swap` service is in `boot` runlevel)
+
+Cutover note: prod `yt-audio-bot` is `inactive` (step 2), a1 polls with the
+same token — Telegram delivers updates to exactly one consumer, and a1 is
+already receiving them. The migration is effectively LIVE on a1.
