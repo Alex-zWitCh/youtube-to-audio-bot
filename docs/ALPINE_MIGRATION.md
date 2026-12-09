@@ -76,3 +76,28 @@ Pillow 11.3.0 (apk, no musl build needed)
 
 Disk: `1.6G used / 6.0G free` on `/dev/sda2` — within budget.
 `deno`, `playwright`, `chromium`, `docker` intentionally NOT installed.
+
+## Step 4 — bot venv + pip deps on a1 ✅ verified 2026-12-09
+
+```sh
+sudo mkdir -p /opt/yt-audio-bot && sudo chown zwitch:zwitch /opt/yt-audio-bot
+python3 -m venv --system-site-packages /opt/yt-audio-bot/venv
+/opt/yt-audio-bot/venv/bin/pip install -U yt-dlp 'python-telegram-bot[job-queue]' \
+  mutagen bgutil-ytdlp-pot-provider yt-dlp-ejs
+```
+
+`--system-site-packages` reuses apk `py3-pillow` (Pillow resolves to
+`/usr/lib/python3.12/site-packages/PIL`, no musl rebuild).
+
+Verified:
+
+```text
+yt-dlp 2026.12.06, ptb 22.8, mutagen 1.48.1, Pillow 11.3.0 (system),
+APScheduler 3.11.3, yt-dlp-ejs 0.9.0, bgutil plugin 2.0.2
+venv size: 52.1M (prod: 150M — no playwright/browser-cookie3/pip-pinned pillow)
+```
+
+Tests (repo `tests/`, run on a1 with venv python): **14/14 OK**.
+ffmpeg smoke test with bot flags
+(`-ac 1 -ar 16000 -c:a libopus -b:a 12k -application voip -threads 1`):
+10s sine → 15.7K `.opus`, ffprobe duration `10.0065s` ✅
