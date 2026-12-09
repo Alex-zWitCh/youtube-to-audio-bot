@@ -130,6 +130,32 @@ Sizes: `/opt/bgutil-ytdlp-pot-provider` = 189M (prod 190M incl. devDeps;
 `canvas/build` intermediates only 6.2M — nothing to prune).
 Disk on a1: `2.0G used / 5.6G free`.
 
+## Step 6 — OpenRC services + cron on a1 ✅ verified 2026-12-09
+
+Pushed files (`alpine/`, secret-free; secrets live ONLY in local
+`/etc/conf.d/yt-audio-bot`, chmod 600, never in git):
+
+- `alpine/etc-init.d-bgutil-pot-provider` — OpenRC service,
+  `need net`, respawn, pidfile-managed (`command_background=yes`)
+- `alpine/etc-init.d-yt-audio-bot` — OpenRC service,
+  `need net bgutil-pot-provider`
+- `alpine/etc-confd-yt-audio-bot.example` — secrets TEMPLATE
+  (token/admin/paths/clients/POT/JS-runtime/limits; proxies empty =
+  direct egress per decision)
+- `alpine/crontabs-root.snippet` — 2 busybox-crond jobs (no user column):
+  `.part` purge >15min, leftovers purge >60min, both `*/5`
+  (matches prod's `yt-audio-cleanup` semantics; paths → `/var/tmp/...`)
+
+Installed on a1 + verified:
+
+```text
+/etc/init.d/{bgutil-pot-provider,yt-audio-bot} → 755, both in `default` runlevel
+/etc/crontabs/root → 2 bot lines appended; crond started (was stopped)
+restart test: bgutil-pot-provider restart → started → yt-dlp E2E still OK (dur 213)
+download/log dirs: /var/tmp/yt-audio-downloads, /var/log/yt-audio-bot (on disk, NOT tmpfs)
+POT RSS ≈ 129 MB, swap use 0
+```
+
 ## Step 4 — bot venv + pip deps on a1 ✅ verified 2026-12-09
 
 ```sh

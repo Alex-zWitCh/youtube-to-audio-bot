@@ -1,0 +1,40 @@
+# /etc/conf.d/yt-audio-bot — LOCAL SECRETS FILE, never commit to git.
+# Template: copy to /etc/conf.d/yt-audio-bot on the target machine, fill in,
+# chmod 600. OpenRC sources this file automatically for the service.
+#
+#   sudo install -m 600 /dev/null /etc/conf.d/yt-audio-bot
+#   sudo $EDITOR /etc/conf.d/yt-audio-bot
+
+# --- Required: Telegram bot token from @BotFather ---
+YT_AUDIO_BOT_TOKEN="PASTE_TOKEN_HERE"
+
+# --- Admin: Telegram user id (stats + VIP + cookie reminders) ---
+YT_AUDIO_ADMIN_ID=""
+YT_AUDIO_VIP_USERS=""
+
+# --- Paths (Alpine layout) ---
+YT_AUDIO_COOKIES="/opt/yt-audio-bot/cookies.txt"
+YT_AUDIO_DB="/opt/yt-audio-bot/bot.db"
+YT_AUDIO_DOWNLOAD_DIR="/var/tmp/yt-audio-downloads"
+YT_AUDIO_LOG_DIR="/var/log/yt-audio-bot"
+YTDLP_PATH="/opt/yt-audio-bot/venv/bin/yt-dlp"
+
+# --- YouTube strategy (no proxy: direct egress over LAN) ---
+YT_AUDIO_CLIENTS="android,mweb,ios,web,tv"
+YT_AUDIO_POT_ENABLED="1"
+YT_AUDIO_POT_URL="http://127.0.0.1:4416"
+YT_AUDIO_JS_RUNTIME="node:/usr/bin/node"
+YT_AUDIO_DOWNLOAD_TIMEOUT="1800"
+YT_AUDIO_EXTRACT_TIMEOUT="300"
+YT_AUDIO_ROUNDS="3"
+YT_AUDIO_ROUND_DELAY="10"
+YT_AUDIO_PROXIES=""
+YT_AUDIO_PROXY=""
+
+# --- Limits / misc ---
+YT_AUDIO_MAX_FILE_SIZE_MB="36"
+YT_AUDIO_SPLIT_OVERLAP_SEC="5"
+YT_AUDIO_CLEANUP_AGE="3600"
+YT_AUDIO_COOKIES_REMIND_DAYS="14"
+YT_AUDIO_WEBHOOK_GUARD="1"
+YT_AUDIO_WEBHOOK_GUARD_INTERVAL="300"

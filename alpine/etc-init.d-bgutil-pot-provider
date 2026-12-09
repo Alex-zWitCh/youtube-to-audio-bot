@@ -1,0 +1,22 @@
+#!/sbin/openrc-run
+# YouTube PO token provider (bgutil) for yt-dlp.
+# Native node server, no Docker.
+# Secrets: none (binds 127.0.0.1 only, no credentials needed).
+
+description="bgutil YouTube PO Token Provider"
+command="/usr/bin/node"
+command_args="build/main.js --port 4416"
+command_background="yes"
+directory="/opt/bgutil-ytdlp-pot-provider/server"
+pidfile="/run/bgutil-pot-provider.pid"
+respawn_delay=5
+respawn_max=0
+
+depend() {
+    need net
+    after firewall
+}
+
+start_pre() {
+    checkpath --file --mode 0644 "${pidfile}"
+}

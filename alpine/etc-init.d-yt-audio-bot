@@ -1,0 +1,24 @@
+#!/sbin/openrc-run
+# YouTube → Audio Telegram bot.
+# All secrets live ONLY in /etc/conf.d/yt-audio-bot (chmod 600, not in git).
+# Pushed defaults below must stay secret-free.
+
+description="YouTube to Audio Telegram Bot"
+
+command="/opt/yt-audio-bot/venv/bin/python3"
+command_args="/opt/yt-audio-bot/bot.py"
+command_background="yes"
+directory="/opt/yt-audio-bot"
+pidfile="/run/yt-audio-bot.pid"
+respawn_delay=10
+respawn_max=0
+
+depend() {
+    need net bgutil-pot-provider
+    after firewall
+}
+
+start_pre() {
+    checkpath --directory --mode 0755 /var/log/yt-audio-bot
+    checkpath --file --mode 0644 "${pidfile}"
+}

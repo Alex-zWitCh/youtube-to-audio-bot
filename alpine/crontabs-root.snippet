@@ -1,0 +1,9 @@
+# Alpine crontabs for the bot host (busybox crond, format WITHOUT user column).
+# Install: append these lines to /etc/crontabs/root, then `rc-service crond restart`.
+# NOTE: keep the two find(1) jobs in sync with YT_AUDIO_DOWNLOAD_DIR and
+# YT_AUDIO_CLEANUP_AGE in /etc/conf.d/yt-audio-bot.
+
+# Orphaned yt-dlp .part files (interrupted downloads) — purge after 15 min
+*/5 * * * * find /var/tmp/yt-audio-downloads -name '*.part' -mmin +15 -delete 2>/dev/null
+# Completed leftovers (in case a send fails and files stay on disk) — purge after 60 min
+*/5 * * * * find /var/tmp/yt-audio-downloads ! -name '*.part' -type f -mmin +60 -delete 2>/dev/null
