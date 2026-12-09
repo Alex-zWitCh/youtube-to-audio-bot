@@ -36,3 +36,20 @@ Swap: 1024 total, 0 used
 ```text
 /swapfile none swap sw 0 0
 ```
+
+## Step 2 — prod bot stopped ✅ verified 2026-12-09
+
+Pre-stop snapshot (`romania`, was `active/running`, PID 63896):
+
+- `bot.db`: 544K, `cookies.txt`: 24K (mtime 2026-12-08 17:59)
+- DB counts: `cached_files=402`, `downloads=474`, `audio_ratings=69`
+- Backups: `bot.db.pre-alpine-2026-12-09_1035`, `cookies.txt.pre-alpine-2026-12-09_1035`
+
+Stop + verify:
+
+```sh
+sudo systemctl stop yt-audio-bot
+systemctl is-active yt-audio-bot   # → inactive
+```
+
+`bgutil-pot-provider` intentionally left `active` (shared POT backend, reused later).
