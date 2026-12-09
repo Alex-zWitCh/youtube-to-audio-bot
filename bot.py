@@ -26,6 +26,7 @@ import html
 import logging
 import sqlite3
 import asyncio
+import tempfile
 import threading
 import subprocess
 import traceback
@@ -51,7 +52,10 @@ from telegram.request import HTTPXRequest
 # ═══════════════════════════════════════════
 
 BOT_TOKEN = os.environ.get("YT_AUDIO_BOT_TOKEN", "")
-DOWNLOAD_DIR = "/tmp/yt-audio-downloads"
+DOWNLOAD_DIR = os.environ.get(
+    "YT_AUDIO_DOWNLOAD_DIR", os.environ.get("DOWNLOAD_DIR", "/tmp/yt-audio-downloads")
+)
+CLEANUP_AGE = int(os.environ.get("YT_AUDIO_CLEANUP_AGE", os.environ.get("CLEANUP_AGE", "3600")))
 MAX_FILE_SIZE = int(float(os.environ.get("YT_AUDIO_MAX_FILE_SIZE_MB", "36")) * 1024 * 1024)  # 36 MB default; split larger files
 SPLIT_OVERLAP_SEC = float(os.environ.get("YT_AUDIO_SPLIT_OVERLAP_SEC", "5"))  # overlap between parts so nothing is lost at cuts
 # Max allowed shortfall when verifying audio durations (catches silent
@@ -60,7 +64,6 @@ DURATION_VERIFY_TOL_SEC = 10.0
 # Upload retries for transient Telegram 5xx/network errors (Gateway Timeout etc.)
 SEND_ATTEMPTS = 5
 SEND_RETRY_DELAYS = (5, 15, 45, 120)  # seconds between attempts
-CLEANUP_AGE = 3600  # 1 hour
 MAX_QUEUE_SIZE = 5  # max waiting users (anti-DDoS)
 ADMIN_ID = int(os.environ.get("YT_AUDIO_ADMIN_ID", "0") or "0")  # bot admin (privileged user)
 COOKIES_REMIND_DAYS = int(os.environ.get("YT_AUDIO_COOKIES_REMIND_DAYS", "14"))  # remind to refresh cookies after N days
@@ -99,7 +102,7 @@ YTDLP_ROUND_DELAY = int(os.environ.get("YT_AUDIO_ROUND_DELAY", "10"))
 # YT_AUDIO_PROXY is a single fallback when the list is empty.
 YT_PROXY = os.environ.get("YT_AUDIO_PROXY", "").strip()
 YT_PROXIES = [p.strip() for p in os.environ.get("YT_AUDIO_PROXIES", "").split(",") if p.strip()]
-LOG_DIR = "/var/log/yt-audio-bot"
+LOG_DIR = os.environ.get("YT_AUDIO_LOG_DIR", "/var/log/yt-audio-bot")
 LOG_MAX_SIZE = 1 * 1024 * 1024  # 1 MB per file
 LOG_BACKUP_COUNT = 3  # 3 files max = ~3 MB total
 
@@ -107,17 +110,27 @@ LOG_BACKUP_COUNT = 3  # 3 files max = ~3 MB total
 os.environ["PATH"] = os.environ.get("PATH", "") + ":/root/.deno/bin"
 
 os.makedirs(DOWNLOAD_DIR, exist_ok=True)
-os.makedirs(LOG_DIR, exist_ok=True)
+try:
+    os.makedirs(LOG_DIR, exist_ok=True)
+except PermissionError:
+    # Dev/test run without root: fall back to a user-writable log dir.
+    LOG_DIR = os.path.join(tempfile.gettempdir(), "yt-audio-bot-logs")
+    os.makedirs(LOG_DIR, exist_ok=True)
 
 # ── Logging setup: file (rotating) + console (stderr) ──
 log_formatter = logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 log_file = os.path.join(LOG_DIR, "bot.log")
-file_handler = RotatingFileHandler(log_file, maxBytes=LOG_MAX_SIZE, backupCount=LOG_BACKUP_COUNT)
-file_handler.setFormatter(log_formatter)
-console_handler = logging.StreamHandler()
-console_handler.setFormatter(log_formatter)
-
-logging.basicConfig(level=logging.INFO, handlers=[file_handler, console_handler])
+try:
+    file_handler = RotatingFileHandler(log_file, maxBytes=LOG_MAX_SIZE, backupCount=LOG_BACKUP_COUNT)
+    file_handler.setFormatter(log_formatter)
+    handlers = [file_handler, logging.StreamHandler()]
+    for h in handlers:
+        if isinstance(h, logging.StreamHandler) and not isinstance(h, RotatingFileHandler):
+            h.setFormatter(log_formatter)
+    logging.basicConfig(level=logging.INFO, handlers=handlers)
+except (PermissionError, OSError):
+    logging.basicConfig(level=logging.INFO)
+    logging.getLogger(__name__).warning(f"Cannot write log file {log_file}, logging to stderr only")
 
 # Suppress noisy httpx polling logs
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -807,7 +820,7 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "Просто отправь ссылку на YouTube видео — "
         "получишь аудио в максимально сжатом виде.\n\n"
         "🔹 <b>Формат:</b> Opus 12kbps, моно, 16 кГц\n"
-        "🔹 <b>Сплит:</b> если >26 МБ — разбивается на части\n"
+        "🔹 <b>Сплит:</b> если >36 МБ — разбивается на части\n"
         "🔹 <b>CPU:</b> низкий приоритет, не нагружает сервер\n"
         "🔹 <b>Поддерживаются:</b> youtube.com, youtu.be\n\n"
         "Пример:\n"
@@ -840,7 +853,7 @@ async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "  /cancel — отменить текущую загрузку\n"
         "  /rated — мои оценённые аудио\n\n"
         "<b>Формат на выходе:</b> Opus 12kbps, моно, 16 кГц\n"
-        "<b>Ограничение:</b> файлы отправляются частями примерно до 26 МБ\n\n"
+        "<b>Ограничение:</b> файлы отправляются частями примерно до 36 МБ\n\n"
         "⚡ Процесс конвертации имеет низкий приоритет\n"
         "и не нагружает сервер.",
         parse_mode="HTML",
