@@ -262,3 +262,26 @@ mem: 167 MB used / 263 MB avail
 
 Both bot services autostart via `default` runlevel; swap via `boot`;
 cron via `default`. From here a1 is the sole production host.
+
+## Step 10 — updates + second snapshot ✅ 2026-12-09
+
+Updates on a1:
+
+- `apk`: system fully current (`apk upgrade --simulate` → nothing to do)
+- venv periphery updated: `pip, certifi, urllib3, requests, attrs, packaging,
+  platformdirs, filelock, distlib, virtualenv, setuptools, pyyaml`
+- `httpx` briefly went to 0.29.0 → conflict with `ptb 22.8` (`httpx<0.29`) →
+  pinned back to 0.28.1, `pip check` clean
+- NOT touched (deliberate): `yt-dlp==2026.8.19` (see Step 7 pin),
+  `ptb 22.8`, `mutagen 1.48.1`, `bgutil plugin 2.0.2`, system `Pillow 11.3.0`
+- Post-update: `py_compile` OK, both services restarted → `started`
+
+Second snapshot (host: srv5, LXD `VIRTUAL-MACHINE`):
+
+- Existing: `clean-base` (2026/12/09 09:55 UTC, pre-migration pristine Alpine)
+- New: `lxc snapshot a1 migrated-bot-live` (2026/12/09 12:25 UTC)
+  — fully configured host: swap, apk stack, venv, bgutil build, OpenRC,
+  cron, logrotate, data (db + fresh cookies), secrets in conf.d,
+  running + reboot-tested services
+- Rollback: `lxc restore a1 clean-base` (factory) or
+  `lxc restore a1 migrated-bot-live` (this state)
