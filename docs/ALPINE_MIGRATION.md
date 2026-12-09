@@ -1,7 +1,12 @@
 # Alpine migration log (branch `alpine-migration`)
 
-Target: `a1` (192.168.8.109) — Alpine 3.23.8, x86_64, 463 MB RAM, 7.6 GB disk.
-Prod: `romania` (195.20.19.107) — Ubuntu 24.04, bot + bgutil POT provider.
+> Privacy rule: no secrets, tokens, proxy credentials, private keys or literal
+> IPs/hostnames of our machines in pushed content. Host mapping (`a1`, `prod`)
+> lives only locally (ssh config, shell history) — never in the repo.
+> Local (unpushed) notes may contain real addresses; pushes must not.
+
+Target: `a1` — Alpine LAN VM, x86_64, 463 MB RAM, 7.6 GB disk.
+Prod: `prod` — Ubuntu 24.04 VPS, bot + bgutil POT provider.
 
 Rule: every step is committed + pushed only after verification.
 
