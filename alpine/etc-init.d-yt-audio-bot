@@ -18,6 +18,18 @@ depend() {
     after firewall
 }
 
+# OpenRC sources /etc/conf.d/${RC_SVCNAME} for us, but sourced shell
+# variables are NOT inherited by the daemon unless exported.
+# Export every variable the bot reads (names only — values live in conf.d).
+export YT_AUDIO_BOT_TOKEN YT_AUDIO_ADMIN_ID YT_AUDIO_VIP_USERS \
+    YT_AUDIO_COOKIES YT_AUDIO_DB YT_AUDIO_DOWNLOAD_DIR YT_AUDIO_LOG_DIR \
+    YTDLP_PATH YT_AUDIO_CLIENTS YT_AUDIO_POT_ENABLED YT_AUDIO_POT_URL \
+    YT_AUDIO_JS_RUNTIME YT_AUDIO_DOWNLOAD_TIMEOUT YT_AUDIO_EXTRACT_TIMEOUT \
+    YT_AUDIO_ROUNDS YT_AUDIO_ROUND_DELAY YT_AUDIO_PROXIES YT_AUDIO_PROXY \
+    YT_AUDIO_MAX_FILE_SIZE_MB YT_AUDIO_SPLIT_OVERLAP_SEC YT_AUDIO_CLEANUP_AGE \
+    YT_AUDIO_COOKIES_REMIND_DAYS YT_AUDIO_WEBHOOK_GUARD \
+    YT_AUDIO_WEBHOOK_GUARD_INTERVAL
+
 start_pre() {
     checkpath --directory --mode 0755 /var/log/yt-audio-bot
     checkpath --file --mode 0644 "${pidfile}"

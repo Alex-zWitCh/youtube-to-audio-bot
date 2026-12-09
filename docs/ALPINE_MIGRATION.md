@@ -180,3 +180,42 @@ Tests (repo `tests/`, run on a1 with venv python): **14/14 OK**.
 ffmpeg smoke test with bot flags
 (`-ac 1 -ar 16000 -c:a libopus -b:a 12k -application voip -threads 1`):
 10s sine → 15.7K `.opus`, ffprobe duration `10.0065s` ✅
+
+Fix found during step 8 (kept here for context): OpenRC auto-sources
+`/etc/conf.d/<svc>` but does NOT export to the daemon — the bot died with
+`YT_AUDIO_BOT_TOKEN not set`. `alpine/etc-init.d-yt-audio-bot` now has an
+explicit `export` block (names only, no secrets).
+
+## Step 7 — data migration (bot.db + cookies) ✅ verified 2026-12-09
+
+`bot.db` (SQLite is portable):
+
+- Prod snapshot `*.pre-alpine-2026-12-09_1035` → local `/tmp/prod-bot.db`
+  → `a1:/tmp/staged-bot.db` → `install -m 644 /opt/yt-audio-bot/bot.db`
+- Counts match on both ends: `cached_files=402, downloads=474, audio_ratings=69`
+- `PRAGMA integrity_check` → `ok` before AND after install
+
+`cookies.txt` (fresh export from Mac, 2026-12-09 — old prod cookies from
+08.12 are useless on the new egress IP):
+
+- Filtered file (119 lines): auth cookies present
+  (`SAPISID`×5, `__Secure-1PSID`×9, `LOGIN_INFO`, `SID`), 26× `youtube.com`
+- Installed as `/opt/yt-audio-bot/cookies.txt`, mode `400`, root-owned
+  (bot runs as root under OpenRC, same as prod; yt-dlp rewrites the jar on
+  close, so the file must be writable by the service user)
+- Local staging copies shredded (`shred -u`) on all hops after install
+
+Verified with cookies + POT, no proxy:
+
+- android client: 5 formats, media OK
+- mweb/ios/web/tv: storyboard-only, graceful (bot skips them by design)
+- Full download: 11.3 MB mp4 → ffmpeg bot flags → 317 KB opus, 213.05 s ✅
+
+`yt-dlp` version decision (recorded in `alpine/requirements.txt`):
+
+- `2026.12.6` (latest at install time) crashes on the `web` client with an
+  internal `new_player_ytcfg` error — with AND without cookies. Prod's
+  `2026.08.19` handles the same video gracefully.
+- Pinned a1 to `yt-dlp==2026.08.19`: the 5-client matrix on a1 now matches
+  prod 1:1 (android OK, rest storyboard-only, no crashes).
+- Do not bump without re-running the matrix.
