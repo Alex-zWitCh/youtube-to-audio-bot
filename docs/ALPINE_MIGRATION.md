@@ -82,6 +82,54 @@ Pillow 11.3.0 (apk, no musl build needed)
 Disk: `1.6G used / 6.0G free` on `/dev/sda2` — within budget.
 `deno`, `playwright`, `chromium`, `docker` intentionally NOT installed.
 
+## Step 5 — bgutil POT server (native, no Docker) on a1 ✅ verified 2026-12-09
+
+Findings first:
+
+- Prod runs bgutil as a **native** systemd service (`node build/main.js --port 4416`,
+  git clone in `/opt/bgutil-ytdlp-pot-provider`) — Docker already gone upstream.
+- `canvas` is a hard runtime dep: prod's node maps it 140× (`/proc/<pid>/maps`).
+  No prebuilt musl binary → must compile via node-gyp.
+- `canvas` is NOT imported in `src/*.ts` (used internally by BotGuard flow);
+  skipping it is not an option.
+
+Build (as `zwitch`):
+
+```sh
+cd /opt && sudo git clone --depth 1 https://github.com/Brainicism/bgutil-ytdlp-pot-provider.git
+sudo chown -R zwitch:zwitch /opt/bgutil-ytdlp-pot-provider
+sudo apk add build-base pkgconf cairo-dev pango-dev libjpeg-turbo-dev giflib-dev
+cd /opt/bgutil-ytdlp-pot-provider/server
+npm ci --omit=dev --no-audit --no-fund        # compiles canvas, ~1 min on 1 vCPU
+npm install --no-save typescript && ./node_modules/.bin/tsc   # produces build/
+rm -rf node_modules/typescript
+```
+
+Gotcha (Alpine-specific): `apk del cairo-dev ...` also prunes the runtime `cairo`
+(auto-dep orphan). Fix: mark runtime libs explicit BEFORE deleting the toolchain:
+
+```sh
+sudo apk add cairo pango giflib libjpeg-turbo   # explicit → survive apk del
+sudo apk del build-base pkgconf cairo-dev pango-dev libjpeg-turbo-dev giflib-dev
+node -e "require('.../node_modules/canvas')"     # → CANVAS_STILL_OK
+```
+
+Verified:
+
+```text
+canvas.node present, require('canvas') OK on musl
+tsc build OK: build/{main,session_manager,utils,generate_once}.js
+server start: "Started POT server (v2.0.2) on [::1]:4416, 127.0.0.1:4416"
+E2E (no proxy, no cookies): venv yt-dlp + android client + POT base_url
+  → "Rick Astley - Never Gonna Give You Up", duration 213s, 5 formats, audio OK
+node RSS ≈ 127 MB (prod: 133 MB), swap use 0
+server stopped after test; a1 back to baseline (47 MB used / 399 MB avail)
+```
+
+Sizes: `/opt/bgutil-ytdlp-pot-provider` = 189M (prod 190M incl. devDeps;
+`canvas/build` intermediates only 6.2M — nothing to prune).
+Disk on a1: `2.0G used / 5.6G free`.
+
 ## Step 4 — bot venv + pip deps on a1 ✅ verified 2026-12-09
 
 ```sh
