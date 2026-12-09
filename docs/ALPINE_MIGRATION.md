@@ -53,3 +53,26 @@ systemctl is-active yt-audio-bot   # → inactive
 ```
 
 `bgutil-pot-provider` intentionally left `active` (shared POT backend, reused later).
+
+## Step 3 — base packages on a1 ✅ verified 2026-12-09
+
+```sh
+sudo apk update
+sudo apk add ffmpeg python3 py3-pip py3-virtualenv py3-pillow nodejs npm \
+  sqlite-libs sqlite ca-certificates curl util-linux-misc git
+```
+
+Verified versions:
+
+```text
+ffmpeg/ffprobe 8.0.1, encoders include libopus + opus
+Python 3.12.16, pip 25.1.1
+node v24.22.3 (>=22 required by bgutil), npm 11.11.0
+ionice present (/bin/ionice; ioprio_set as non-root → EPERM, expected;
+bot runs as root via OpenRC and already has a no-nice fallback)
+sqlite 3.53.4 (lib + CLI), curl 8.23.0, git 2.52.1
+Pillow 11.3.0 (apk, no musl build needed)
+```
+
+Disk: `1.6G used / 6.0G free` on `/dev/sda2` — within budget.
+`deno`, `playwright`, `chromium`, `docker` intentionally NOT installed.
