@@ -31,6 +31,9 @@ Environment="YT_AUDIO_PROXY="
 # Webhook guard: delete foreign webhooks that would block polling (1 = on).
 Environment="YT_AUDIO_WEBHOOK_GUARD=1"
 Environment="YT_AUDIO_WEBHOOK_GUARD_INTERVAL=300"
+# Dependency update check: daily PyPI/GitHub poll, notify admin on new releases.
+Environment="YT_AUDIO_UPDATE_CHECK=1"
+Environment="YT_AUDIO_UPDATE_PACKAGES=yt-dlp,bgutil-ytdlp-pot-provider"
 Environment="PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/root/.deno/bin"
 ExecStart=/opt/yt-audio-bot/venv/bin/python3 /opt/yt-audio-bot/bot.py
 Restart=on-failure

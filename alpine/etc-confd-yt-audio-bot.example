@@ -40,3 +40,7 @@ YT_AUDIO_CLEANUP_AGE="3600"
 YT_AUDIO_COOKIES_REMIND_DAYS="14"
 YT_AUDIO_WEBHOOK_GUARD="1"
 YT_AUDIO_WEBHOOK_GUARD_INTERVAL="300"
+
+# --- Dependency update check (daily PyPI poll, notify admin) ---
+YT_AUDIO_UPDATE_CHECK="1"
+YT_AUDIO_UPDATE_PACKAGES="yt-dlp,bgutil-ytdlp-pot-provider"

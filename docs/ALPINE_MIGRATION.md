@@ -285,3 +285,27 @@ Second snapshot (host: srv5, LXD `VIRTUAL-MACHINE`):
   running + reboot-tested services
 - Rollback: `lxc restore a1 clean-base` (factory) or
   `lxc restore a1 migrated-bot-live` (this state)
+
+## Step 11 — repo synced to prod (update-check feature) ✅ 2026-12-11
+
+Prod-side changes picked up into `alpine-migration`:
+
+- `bot.py`: daily dependency update check (`check_updates_job` 09:30 +
+  startup run-once). Polls PyPI JSON first, GitHub latest-tag fallback
+  (direct egress to pypi.org is flaky from the target network).
+  Notifies admin on newer `yt-dlp` / `bgutil-ytdlp-pot-provider`.
+  New env: `YT_AUDIO_UPDATE_CHECK=1`, `YT_AUDIO_UPDATE_PACKAGES`.
+- `alpine/requirements.txt`: `yt-dlp==2026.12.6` (matrix re-run 2026-12-11:
+  mweb client returns format 18 and full download verified OK; `web`
+  client crashes with upstream `new_player_ytcfg` error but is 4th in
+  order `android,mweb,ios,web,tv`, so mweb wins first — do NOT downgrade
+  to 2026.8.19 where mweb is storyboard-only and nothing works).
+- `alpine/etc-init.d-yt-audio-bot` (+example conf.d, `install.sh`,
+  `yt-audio-bot.service`): export/document the two new vars.
+- `README.md` / `TECH.md`: env table + queue/update-check docs.
+
+Verified before commit: local `bot.py` md5 == prod `/opt/yt-audio-bot/bot.py`,
+prod venv `yt-dlp 2026.12.6`, prod init script carries the new exports,
+prod log shows `check_updates_job` scheduled + executed OK, new
+`_is_newer`/package helpers sanity-checked, repo suite 14/14 OK.
+Literal public IP from the matrix notes scrubbed (push hygiene).

@@ -69,6 +69,14 @@ MAX_QUEUE_PER_USER = int(os.environ.get("YT_AUDIO_MAX_QUEUE_PER_USER", "1"))  # 
 MAX_QUEUE_PER_VIP = int(os.environ.get("YT_AUDIO_MAX_QUEUE_PER_VIP", "3"))  # VIP users: up to N queued links
 ADMIN_ID = int(os.environ.get("YT_AUDIO_ADMIN_ID", "0") or "0")  # bot admin (privileged user)
 COOKIES_REMIND_DAYS = int(os.environ.get("YT_AUDIO_COOKIES_REMIND_DAYS", "14"))  # remind to refresh cookies after N days
+# Dependency update check: daily PyPI poll for yt-dlp and friends.
+# Disable with YT_AUDIO_UPDATE_CHECK=0. Override package list with YT_AUDIO_UPDATE_PACKAGES.
+UPDATE_CHECK_ENABLED = os.environ.get("YT_AUDIO_UPDATE_CHECK", "1").lower() not in ("0", "false", "no")
+UPDATE_CHECK_PACKAGES = tuple(
+    p.strip() for p in os.environ.get(
+        "YT_AUDIO_UPDATE_PACKAGES", "yt-dlp,bgutil-ytdlp-pot-provider"
+    ).split(",") if p.strip()
+)
 VIP_USERS = set(filter(None, os.environ.get("YT_AUDIO_VIP_USERS", "").split(",")))
 if ADMIN_ID:
     VIP_USERS.add(str(ADMIN_ID))  # admin is always a VIP user
@@ -1743,6 +1751,117 @@ async def check_cookies_job(context: ContextTypes.DEFAULT_TYPE):
         logger.error(f"Failed to send cookie reminder to {ADMIN_ID}: {e}")
 
 
+# ── Dependency update check (PyPI poll) ──
+# Last upstream version notified per package — avoids repeating the same notice daily.
+_last_update_notified: dict = {}
+
+
+def _installed_version(package: str) -> str:
+    """Return the installed version of a pip package ('' if unknown)."""
+    try:
+        from importlib.metadata import version
+        return version(package)
+    except Exception:
+        return ""
+
+
+# PyPI name → GitHub repo fallback (a1 egress to pypi.org:443 is flaky;
+# api.github.com works — use the latest stable release tag as a fallback).
+_UPDATE_CHECK_GITHUB_REPO = {
+    "yt-dlp": "yt-dlp/yt-dlp",
+    "bgutil-ytdlp-pot-provider": "Brainicism/bgutil-ytdlp-pot-provider",
+}
+
+
+def _fetch_pypi_version(package: str, timeout: int = 15) -> str:
+    """Query the PyPI JSON API for the latest release (blocking; call in an executor)."""
+    req = urllib.request.Request(
+        f"https://pypi.org/pypi/{package}/json",
+        headers={"User-Agent": "yt-audio-bot-update-check/1.0"},
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        data = json.load(resp)
+    return (data.get("info", {}) or {}).get("version", "") or ""
+
+
+def _fetch_github_version(repo: str, timeout: int = 15) -> str:
+    """Query the GitHub releases API for the latest stable tag (blocking)."""
+    req = urllib.request.Request(
+        f"https://api.github.com/repos/{repo}/releases/latest",
+        headers={"User-Agent": "yt-audio-bot-update-check/1.0"},
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        data = json.load(resp)
+    return (data.get("tag_name", "") or "").lstrip("v")
+
+
+def _fetch_latest_version(package: str) -> str:
+    """Latest upstream release: PyPI first, GitHub latest-tag as fallback."""
+    try:
+        v = _fetch_pypi_version(package)
+        if v:
+            return v
+    except Exception as e:
+        logger.warning(f"Update check: PyPI query failed for {package}: {e}")
+    repo = _UPDATE_CHECK_GITHUB_REPO.get(package)
+    if repo:
+        try:
+            return _fetch_github_version(repo)
+        except Exception as e:
+            logger.warning(f"Update check: GitHub query failed for {package}: {e}")
+    return ""
+
+
+def _is_newer(latest: str, installed: str) -> bool:
+    """True if latest > installed (numeric-component compare; unknown installed counts as newer)."""
+    if not latest:
+        return False
+    if not installed:
+        return True
+
+    def _parts(v: str):
+        out = []
+        for chunk in re.split(r"[.\-+]", v):
+            m = re.match(r"(\d+)", chunk)
+            out.append(int(m.group(1)) if m else 0)
+        return out
+
+    return _parts(latest) > _parts(installed)
+
+
+async def check_updates_job(context: ContextTypes.DEFAULT_TYPE):
+    """Daily job: notify the admin if a tracked PyPI package has a newer release."""
+    if not UPDATE_CHECK_ENABLED or not ADMIN_ID:
+        return
+    loop = asyncio.get_running_loop()
+    for package in UPDATE_CHECK_PACKAGES:
+        try:
+            installed = _installed_version(package)
+            latest = await loop.run_in_executor(None, _fetch_latest_version, package)
+        except Exception as e:
+            logger.warning(f"Update check: PyPI query failed for {package}: {e}")
+            continue
+        if not _is_newer(latest, installed):
+            continue
+        if _last_update_notified.get(package) == latest:
+            continue
+        _last_update_notified[package] = latest
+        msg = (
+            "🆕 <b>Доступно обновление зависимости</b>\n\n"
+            f"<code>{escape_html(package)}</code>: "
+            f"<code>{escape_html(installed or '?')}</code> → <b><code>{escape_html(latest)}</code></b>\n\n"
+            "YouTube часто ломает старые версии yt-dlp (SABR, PO-токены) — "
+            "обнови на сервере:\n"
+            f"<code>/opt/yt-audio-bot/venv/bin/pip install -U {escape_html(package)}</code>\n"
+            "и перезапусти бота."
+        )
+        try:
+            await context.bot.send_message(chat_id=ADMIN_ID, text=msg, parse_mode="HTML")
+            logger.info(f"Update notice sent to admin {ADMIN_ID}: {package} {installed} -> {latest}")
+        except Exception as e:
+            logger.error(f"Failed to send update notice to {ADMIN_ID}: {e}")
+
+
 async def error_handler(update, context: ContextTypes.DEFAULT_TYPE):
     """Log errors; treat transient Telegram network issues as warnings, not failures."""
     err = context.error
@@ -1823,6 +1942,17 @@ def main():
         app.job_queue.run_once(check_cookies_job, when=60)
     except Exception as e:
         logger.warning(f"Could not schedule startup cookie check: {e}")
+
+    # Daily job: dependency update check (09:30) + once shortly after startup
+    try:
+        app.job_queue.run_daily(check_updates_job, time=dt_time(hour=9, minute=30))
+        logger.info("Scheduled daily dependency update check (09:30)")
+    except Exception as e:
+        logger.warning(f"Could not schedule update check job: {e}")
+    try:
+        app.job_queue.run_once(check_updates_job, when=300)
+    except Exception as e:
+        logger.warning(f"Could not schedule startup update check: {e}")
 
     # Webhook guard: a foreign webhook blocks polling, so detect and remove it.
     try:

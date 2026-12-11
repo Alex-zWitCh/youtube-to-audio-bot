@@ -79,6 +79,8 @@ All configuration is via environment variables (set in the systemd service file)
 | `YT_AUDIO_COOKIES` | `/opt/yt-audio-bot/cookies.txt` | Path to YouTube cookies file |
 | `YTDLP_PATH` | `/opt/yt-audio-bot/venv/bin/yt-dlp` | Path to the yt-dlp binary |
 | `YT_AUDIO_COOKIES_REMIND_DAYS` | `14` | Admin gets a cookie-refresh reminder after this many days |
+| `YT_AUDIO_UPDATE_CHECK` | `1` | Daily PyPI/GitHub poll: notify admin when yt-dlp or bgutil has a newer release |
+| `YT_AUDIO_UPDATE_PACKAGES` | `yt-dlp,bgutil-ytdlp-pot-provider` | Comma-separated pip packages tracked by the update check |
 | `YT_AUDIO_DB` | `/opt/yt-audio-bot/bot.db` | Path to the SQLite database (cache + usage stats) |
 
 ## BotFather Setup

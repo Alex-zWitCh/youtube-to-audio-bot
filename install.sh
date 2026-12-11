@@ -148,6 +148,8 @@ Environment="YT_AUDIO_PROXIES="
 Environment="YT_AUDIO_PROXY="
 Environment="YT_AUDIO_WEBHOOK_GUARD=1"
 Environment="YT_AUDIO_WEBHOOK_GUARD_INTERVAL=300"
+Environment="YT_AUDIO_UPDATE_CHECK=1"
+Environment="YT_AUDIO_UPDATE_PACKAGES=yt-dlp,bgutil-ytdlp-pot-provider"
 Environment="PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/root/.deno/bin"
 ExecStart=$VENV_DIR/bin/python3 $BOT_DIR/bot.py
 Restart=on-failure

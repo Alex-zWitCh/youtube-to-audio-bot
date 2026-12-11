@@ -111,6 +111,8 @@ The bot uses **CLI `yt-dlp`** (not the Python API) because the Python API can mi
 | `YT_AUDIO_COOKIES` | `/opt/yt-audio-bot/cookies.txt` | Path to YouTube cookies file |
 | `YTDLP_PATH` | `/opt/yt-audio-bot/venv/bin/yt-dlp` | Path to yt-dlp binary |
 | `YT_AUDIO_COOKIES_REMIND_DAYS` | 14 | After N days without refresh, admin gets a cookie-refresh reminder |
+| `YT_AUDIO_UPDATE_CHECK` | `1` | Daily update check (`0` disables): PyPI JSON first, GitHub latest-tag fallback |
+| `YT_AUDIO_UPDATE_PACKAGES` | `yt-dlp,bgutil-ytdlp-pot-provider` | Pip packages tracked by the update check |
 | `YT_AUDIO_DB` | `/opt/yt-audio-bot/bot.db` | SQLite database (file_id cache + usage stats) |
 | `YT_AUDIO_CLIENTS` | `android,ios,tv,web,mweb` | YouTube player clients to try, in order |
 | `YT_AUDIO_POT_ENABLED` | `1` | Use the bgutil PO token provider (`0` disables) |
