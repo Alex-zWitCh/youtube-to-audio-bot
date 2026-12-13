@@ -309,3 +309,23 @@ prod venv `yt-dlp 2026.12.6`, prod init script carries the new exports,
 prod log shows `check_updates_job` scheduled + executed OK, new
 `_is_newer`/package helpers sanity-checked, repo suite 14/14 OK.
 Literal public IP from the matrix notes scrubbed (push hygiene).
+
+## Step 12 — dependency review 2026-12-13: yt-dlp 2026.12.12 rejected ✅
+
+PyPI check: only `yt-dlp 2026.12.06 → 2026.12.12` matters
+(`httpx 0.29.0` blocked by `ptb 22.8` requirement `httpx<0.29`;
+`pillow 13` is system-managed via apk, stays 11.3.0).
+
+Tested 2026.12.12 on a1 (no proxy, fresh-enough cookies):
+
+- android: 5 formats, media OK (unchanged)
+- mweb/ios/web/tv: storyboard-only (4 formats, no media) — mweb LOST
+  its format-18 fallback vs 2026.12.6; web `new_player_ytcfg` crash persists
+- Full pipeline via android verified: 11.3M mp4 → 317K opus, 213.05s ✅
+- Verdict: 2026.12.12 is WORSE (single working client). ROLLED BACK.
+- Cleanup: removed `~t_dlp*` pip leftovers, `--force-reinstall` 2026.12.6,
+  re-ran 14/14 tests OK, services restarted → both `started`.
+
+Venv periphery updated: pip, distlib, filelock, idna, jsonpatch/jsonpointer,
+jsonschema, MarkupSafe, pyparsing, python-discovery, rpds-py, virtualenv.
+`pip check` clean.

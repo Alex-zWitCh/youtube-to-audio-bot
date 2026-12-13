@@ -1,18 +1,13 @@
-# Pinned Python deps for the Alpine venv (verified on target 2026-12-11).
+# Pinned Python deps for the Alpine venv (verified on target 2026-12-13).
 # Install: /opt/yt-audio-bot/venv/bin/pip install -r requirements.txt
 #
-# yt-dlp==2026.12.6: 5-client extract matrix re-run 2026-12-11
-# (direct residential egress, no proxy, cookies fresh 2026-12-11):
-#   android -> storyboard-only (4 formats, no media)
-#   mweb    -> format 18 (640x360 mp4, https) + storyboards -- WORKS,
-#              full 104M download verified OK
-#   ios     -> storyboard-only (4 formats, no media)
-#   web     -> CRASH: "cannot access local variable 'new_player_ytcfg'"
-#              (upstream regression in 2026.12.6, graceful in 2026.8.19)
-#   tv      -> ERROR "The page needs to be reloaded"
-# Bot client order is android,mweb,ios,web,tv, so mweb (2nd) succeeds
-# before the broken web client (4th) is ever reached. Do NOT downgrade
-# to 2026.8.19: there mweb is also storyboard-only and NOTHING works.
+# yt-dlp: 2026.12.12 tested 2026-12-13 and REJECTED — mweb fell back to
+# storyboard-only (4 formats, no media), leaving android as the single
+# working client. 2026.12.12 changelog has web-player fixes
+# (player_js_variant, tv_simply, webpage extraction) but no fix for the
+# `new_player_ytcfg` crash. KEPT 2026.12.6, where android works (format 18)
+# and the bot order android,mweb,ios,web,tv degrades gracefully.
+# Re-test each new yt-dlp with the 5-client extract matrix before bumping.
 
 yt-dlp==2026.12.6
 python-telegram-bot[job-queue]==22.8
